@@ -1,0 +1,53 @@
+services:
+  vllm:
+    image: vllm/vllm-openai:latest
+    container_name: paddleocr-vl-server
+    ports:
+      - "10024:8000"
+    environment:
+      # GPU optimization for RTX 6000 Blackwell (98GB VRAM)
+      - VLLM_WORKER_MULTIPROC_METHOD=spawn
+      - NVIDIA_VISIBLE_DEVICES=0
+      - VLLM_ALLOW_LONG_MAX_MODEL_LEN=1
+      - HF_DATASET_DOWNLOAD_TIMEOUT=300
+    command: >
+      PaddlePaddle/PaddleOCR-VL-1.5
+      --host 0.0.0.0
+      --port 8000
+      --gpu-memory-utilization 0.95
+      --max-model-len 32768
+      --dtype auto
+      --max-num-seqs 256
+      --max-num-batched-tokens 32768
+      --enable-prefix-caching
+      --trust-remote-code
+    volumes:
+      # Mount model cache directory
+      - model-cache:/models:rw
+      # Mount HuggingFace cache for faster model loading
+      - hf-cache:/root/.cache/huggingface:rw
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+    runtime: nvidia
+    networks:
+      - paddle-network
+    pull_policy: always
+
+volumes:
+  model-cache:
+    driver: local
+    name: paddleocr-model-cache
+  hf-cache:
+    driver: local
+    name: paddleocr-hf-cache
+
+networks:
+  paddle-network:
+    external: true
+    name: paddle-network
